@@ -13,7 +13,7 @@ import {
   describeExecution,
   describePermission,
   formatCompValue,
-  formatFeePeriodDays,
+  formatFeePeriodLabel,
   formatFunctionLabel,
   formatRoleKey,
   unpackMultiSend,
@@ -265,9 +265,11 @@ describe("formatters", () => {
     expect(formatCompValue("0x")).toBe("(empty)");
   });
 
-  it("explains the zero fee period", () => {
-    expect(formatFeePeriodDays("0")).toBe("365 days (default)");
-    expect(formatFeePeriodDays("30")).toBe("30 days");
+  it("reads fee periods as the seconds the contract stores", () => {
+    expect(formatFeePeriodLabel("0")).toBe("365 days (default)");
+    expect(formatFeePeriodLabel("31536000")).toBe("365 days (default)");
+    expect(formatFeePeriodLabel("2592000")).toBe("30 days");
+    expect(formatFeePeriodLabel("15768000")).toBe("182.5 days");
   });
 });
 
@@ -294,7 +296,7 @@ describe("buildSettingsSections", () => {
     },
     _fundMetadata: JSON.stringify({ description: "New description", plannedSettlementPeriod: "7" }),
     _feePerformancePeriod: "0",
-    _feeManagePeriod: "30",
+    _feeManagePeriod: "2592000",
   };
 
   it("marks only the rows that differ from the vault", () => {
@@ -306,8 +308,8 @@ describe("buildSettingsSections", () => {
       performanceFee: "500",
       managementFee: "200",
       performaceHurdleRateBps: "0",
-      performancePeriod: "365",
-      managementPeriod: "30",
+      performancePeriod: "31536000",
+      managementPeriod: "2592000",
       safeAddress: SAFE,
       governorAddress: "0x6666666666666666666666666666666666666666",
       address: FUND,
@@ -321,7 +323,7 @@ describe("buildSettingsSections", () => {
     expect(changed).toEqual(
       expect.arrayContaining(["description", "performanceFee", "isWhitelistedDeposits", "whitelist"]),
     );
-    expect(changed).not.toContain("performanceFeePeriod"); // 0 and 365 mean the same
+    expect(changed).not.toContain("performanceFeePeriod"); // 0 and a year in seconds mean the same
     expect(changed).not.toContain("depositFee");
     expect(changed).not.toContain("safe");
     expect(countChangedSettings(sections)).toBe(changed.length);
