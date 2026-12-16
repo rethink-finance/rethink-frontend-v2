@@ -1,6 +1,6 @@
 import defaultAvatar from "@/assets/images/default_avatar.webp?inline";
 import { governanceVoteDecimals } from "~/composables/fund/governanceVoteUnits";
-import { fundMetaDataHardcoded } from "~/store/funds/config/fundMetadata.config";
+import { hardcodedCurator } from "~/store/funds/config/fundMetadata.config";
 import { networksMap } from "~/store/web3/networksMap";
 import { useWeb3Store } from "~/store/web3/web3.store";
 import { type ChainId } from "~/types/enums/chain_id";
@@ -150,13 +150,10 @@ export async function fetchFundsMetaDataAction(
         });
 
         const metaDataJson = fundMetaData.fundMetadata;
+        const { strategistName, strategistUrl, oivChatUrl } = hardcodedCurator(chainId, address);
         // Process metadata if available
         if (metaDataJson) {
           const metaData = JSON.parse(metaDataJson);
-
-          const { strategistName, strategistUrl, oivChatUrl } = fundMetaDataHardcoded[chainId]?.find(
-            (fund) => fund?.address === address,
-          ) || { strategistName: "", strategistUrl: "", oivChatUrl: "" };
 
           fund.description = metaData.description;
           fund.photoUrl = metaData.photoUrl || defaultAvatar;
@@ -165,6 +162,11 @@ export async function fetchFundsMetaDataAction(
           fund.strategistName = metaData?.strategistName || strategistName;
           fund.strategistUrl = metaData?.strategistUrl || strategistUrl;
           fund.oivChatUrl = metaData?.oivChatUrl || oivChatUrl;
+        } else {
+          // No metadata on chain: the hard-coded curator still applies.
+          fund.strategistName = strategistName;
+          fund.strategistUrl = strategistUrl;
+          fund.oivChatUrl = oivChatUrl;
         }
         funds.push(fund);
       } catch (error) {

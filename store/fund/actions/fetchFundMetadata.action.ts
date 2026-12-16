@@ -18,7 +18,7 @@ import {
   resolveFundGovernorAddress,
 } from "~/composables/fund/resolveFundGovernor";
 import { fetchBackendFundMetadata } from "~/services/backend/fund";
-import { fundMetaDataHardcoded } from "~/store/funds/config/fundMetadata.config";
+import { hardcodedCurator } from "~/store/funds/config/fundMetadata.config";
 import { patchCachedFundOverview } from "~/store/funds/fundOverviewCache";
 import { networksMap } from "~/store/web3/networksMap";
 import { useWeb3Store } from "~/store/web3/web3.store";
@@ -274,13 +274,10 @@ export const fetchFundMetaDataAction = async (
     } as IFund;
     console.log("fund fund: ", fund);
 
+    const { strategistName, strategistUrl, oivChatUrl } = hardcodedCurator(fundChainId, fundAddress);
     // Process metadata if available
     if (fundMetadata) {
       const metaData = JSON.parse(fundMetadata);
-
-      const { strategistName, strategistUrl, oivChatUrl } = fundMetaDataHardcoded[fundChainId]?.find(
-        (fund) => fund?.address === fundAddress,
-      ) || { strategistName: "", strategistUrl: "", oivChatUrl: "" };
 
       fund.description = metaData.description;
       fund.photoUrl = metaData.photoUrl || defaultAvatar;
@@ -289,6 +286,11 @@ export const fetchFundMetaDataAction = async (
       fund.strategistName = metaData?.strategistName || strategistName;
       fund.strategistUrl = metaData?.strategistUrl || strategistUrl;
       fund.oivChatUrl = metaData?.oivChatUrl || oivChatUrl;
+    } else {
+      // No metadata on chain: the hard-coded curator still applies.
+      fund.strategistName = strategistName;
+      fund.strategistUrl = strategistUrl;
+      fund.oivChatUrl = oivChatUrl;
     }
 
     // The NAV history and the total it carries are loaded by fetchFundNAVData,

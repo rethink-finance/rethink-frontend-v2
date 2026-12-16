@@ -2,6 +2,7 @@ import type IFund from "~/types/fund";
 import type { ChainId } from "~/types/enums/chain_id";
 import { useActionState } from "~/store/actionState.store";
 import { hasNoSharePrice } from "~/composables/fund/noShares";
+import { withCrossChainUsd } from "~/store/funds/actions/fetchCrossChainUsd.action";
 
 
 export function fetchFundLatestSnapshotAction(fund: IFund): Promise<IFund> {
@@ -35,7 +36,7 @@ export async function fetchFundLatestSnapshot(fund: IFund): Promise<IFund> {
   }
 
   const data = await response.json();
-  return parseFundSnapshotResponse(fund, data);
+  return withCrossChainUsd(parseFundSnapshotResponse(fund, data));
 }
 
 /**
@@ -98,7 +99,13 @@ export async function fetchFundLatestSnapshots(chainId: ChainId, funds: IFund[])
     funds.map((fund) => fund.address),
   );
   if (!data) return funds;
-  return funds.map((fund: IFund) => parseFundSnapshotResponse(fund, data.find((snapshot: any) => snapshot.fundAddress === fund.address)));
+  return Promise.all(
+    funds.map((fund: IFund) =>
+      withCrossChainUsd(
+        parseFundSnapshotResponse(fund, data.find((snapshot: any) => snapshot.fundAddress === fund.address)),
+      ),
+    ),
+  );
 }
 
 

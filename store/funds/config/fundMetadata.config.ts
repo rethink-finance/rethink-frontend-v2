@@ -122,6 +122,12 @@ export const fundMetaDataHardcoded = {
       subtitle:
         "Capital layer - funding traders, hedging risk, and automating payouts.",
     },
+    {
+      // Smart Bitcoin 01 High (SBTC-01H), see externalFundAddresses.config.ts
+      address: "0x97F375cC8Ab85B0E286340003aa79dcA076fCD80",
+      strategistName: "OpenAlpha",
+      strategistUrl: "https://openalpha.io/",
+    },
   ],
 } as Record<
   ChainId,
@@ -133,3 +139,22 @@ export const fundMetaDataHardcoded = {
     subtitle?: string;
   }[]
 >;
+
+/**
+ * The hard-coded curator for a vault, matched case-insensitively: a vault page's
+ * address comes off the route slug, in whatever case the link was built with.
+ * Empty strings when the vault has no entry.
+ */
+export const hardcodedCurator = (
+  chainId: string,
+  address: string,
+): { strategistName: string; strategistUrl: string; oivChatUrl: string } => {
+  const entry = fundMetaDataHardcoded[chainId as ChainId]?.find(
+    (fund) => fund.address.toLowerCase() === (address ?? "").toLowerCase(),
+  );
+  return {
+    strategistName: entry?.strategistName ?? "",
+    strategistUrl: entry?.strategistUrl ?? "",
+    oivChatUrl: entry?.oivChatUrl ?? "",
+  };
+};
