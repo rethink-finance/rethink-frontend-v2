@@ -18,6 +18,7 @@ import {
   type IGasPlan,
 } from "~/composables/permissions/gasLimit";
 import { fetchExplorerLogs } from "~/services/onchain/explorerLogs";
+import { fetchRpcModifierLogs } from "~/services/onchain/rpcLogHistory";
 import { fetchBlockscoutRoleLogs } from "~/services/onchain/roleScopes";
 import type { ILiveFundSettingsState } from "~/composables/permissions/roleCalldata";
 import type { IRolesAllowance } from "~/composables/permissions/roleScopeLogs";
@@ -936,6 +937,15 @@ const readAssignRolesLogs = async (
       .map(
         (rpcUrl: string) => () =>
           fetchRpcAssignRolesLogs(rpcUrl, rolesModAddress, topic),
+      ),
+    // Last, as the slowest: the whole history read in block windows
+    // (HyperEVM, where no explorer answers and every RPC caps the range).
+    // Shared with the permissions view's read of the same modifier.
+    () =>
+      fetchRpcModifierLogs(
+        chainId,
+        rolesModAddress,
+        web3Store.networkRpcUrls(chainId),
       ),
   ];
 

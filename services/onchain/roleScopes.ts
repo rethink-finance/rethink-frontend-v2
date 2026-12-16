@@ -1,5 +1,6 @@
 import { Web3 } from "web3";
 import { fetchExplorerLogs } from "./explorerLogs";
+import { fetchRpcModifierLogs } from "./rpcLogHistory";
 import {
   reduceRoleScopeLogs,
   type ICurrentRoleScopes,
@@ -50,6 +51,10 @@ export {
  * closed, and the error says what to add. Editing this set changes no
  * behaviour: the fetch tries every source regardless, and the set only
  * picks which explanation the error carries.
+ *
+ * HyperEVM since 2026-12-16: the free Etherscan plan refuses chain 999 too,
+ * and its history comes from purroofgroup in 100k-block windows
+ * (rpcLogHistory.ts).
  */
 const LOG_READABLE_CHAINS = new Set<string>([
   "0x1", // Ethereum
@@ -246,6 +251,14 @@ export const fetchRoleScopeLogs = async (
         ),
       ])) as any[];
     }),
+    // Last, as the slowest: the history read in block windows (HyperEVM,
+    // where no explorer answers and every RPC caps the range).
+    () =>
+      fetchRpcModifierLogs(
+        chainId,
+        rolesModAddress,
+        web3Store.networkRpcUrls(chainId),
+      ),
   ];
 
   let lastError: unknown;

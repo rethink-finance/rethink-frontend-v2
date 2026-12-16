@@ -1,5 +1,5 @@
 import { ethers } from "ethers";
-import { RolesV2Operator } from "~/composables/permissions/rolesV2Permissions";
+import { RolesV2Operator, RolesV2ParameterType } from "~/composables/permissions/rolesV2Permissions";
 import type { IConditionNode } from "~/composables/proposal/describeProposalActions";
 import { CORE_USDC_SYSTEM } from "~/composables/contracts/contractNames";
 
@@ -62,6 +62,21 @@ const merge = (a: BytePattern, b: BytePattern): BytePattern | undefined => {
 const MAX_PATTERNS = 64;
 
 /**
+ * The bytes an "equal to" pins. On a Dynamic parameter the Roles SDK stores
+ * the value ABI-encoded as `bytes`: a 0x20 offset word, a length word, then
+ * the data, so the instruction starts 64 bytes in (Smart Bitcoin 01 High's
+ * exact CoreWriter actions, 2026-11-29). Anything else is read as it is.
+ */
+const equalToBytes = (node: IConditionNode): Uint8Array => {
+  const raw = ethers.getBytes(node.compValue.startsWith("0x") ? node.compValue : "0x" + node.compValue);
+  if (node.paramType !== RolesV2ParameterType.Dynamic || raw.length < 64) return raw;
+  const offset = ethers.toBigInt(raw.slice(0, 32));
+  const length = ethers.toBigInt(raw.slice(32, 64));
+  if (offset !== 32n || 64n + length > BigInt(raw.length)) return raw;
+  return raw.slice(64, 64 + Number(length));
+};
+
+/**
  * The byte patterns a condition node allows: one per way of satisfying it.
  * Undefined when the node uses something other than byte checks, exact
  * values, "all of" and "any of".
@@ -79,7 +94,7 @@ export const patternsOf = (node: IConditionNode): BytePattern[] | undefined => {
       return [pattern];
     }
     case RolesV2Operator.EqualTo: {
-      const bytes = ethers.getBytes(node.compValue.startsWith("0x") ? node.compValue : "0x" + node.compValue);
+      const bytes = equalToBytes(node);
       return [new Map([...bytes].map((value, i) => [i, { mask: 0xff, value }]))];
     }
     case RolesV2Operator.Or: {

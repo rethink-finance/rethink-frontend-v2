@@ -1,6 +1,7 @@
 import { Web3 } from "web3";
 import { fetchExplorerLogs } from "./explorerLogs";
 import { fetchBlockscoutRoleLogs, toRoleScopeLog } from "./roleScopes";
+import { fetchRpcModifierLogs } from "./rpcLogHistory";
 import { reduceRolesV1Logs, type RolesV1Modifier } from "./rolesV1Replay";
 import { useWeb3Store } from "~/store/web3/web3.store";
 import type { ChainId } from "~/types/enums/chain_id";
@@ -61,6 +62,14 @@ export const fetchOnChainRolesV1 = async (
         ),
       ])) as any[];
     }),
+    // Last, as the slowest: the history read in block windows (HyperEVM,
+    // where no explorer answers and every RPC caps the range).
+    () =>
+      fetchRpcModifierLogs(
+        chainId,
+        rolesModAddress,
+        web3Store.networkRpcUrls(chainId),
+      ),
   ];
 
   let answeredEmpty = false;

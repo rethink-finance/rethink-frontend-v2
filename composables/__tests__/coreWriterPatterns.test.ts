@@ -5,6 +5,8 @@ import {
   describeBitmask,
   describeCorePattern,
   describeCoreWriterRule,
+  coreWriterActionNames,
+  coreWriterAgents,
   patternsOf,
 } from "~/composables/permissions/coreWriterPatterns";
 import { RolesV2Operator, RolesV2ParameterType } from "~/composables/permissions/rolesV2Permissions";
@@ -72,5 +74,52 @@ describe("CoreWriter byte rules", () => {
     expect(describeCorePattern(new Map())).toBeUndefined();
     expect(patternsOf(node(RolesV2Operator.GreaterThan, "0x01"))).toBeUndefined();
     expect(describeCoreWriterRule(node(RolesV2Operator.Matches, "0x", [node(RolesV2Operator.GreaterThan, "0x01")], RolesV2ParameterType.Calldata))).toBeUndefined();
+  });
+});
+
+describe("exact CoreWriter actions (Smart Bitcoin 01 High)", () => {
+  // The executor's rule on sendRawAction as the vault's modifier stored it on
+  // 2026-11-29: four exact instructions, ABI-encoded as `bytes`, and one
+  // agent rotation made of byte checks.
+  const exact = (data: string) =>
+    node(RolesV2Operator.EqualTo, ethers.AbiCoder.defaultAbiCoder().encode(["bytes"], [data]));
+  const name = ethers.AbiCoder.defaultAbiCoder().encode(["address", "string"], [ethers.ZeroAddress, "sbtc-01h"]).slice(66);
+  const AGENT = "0x8c1378cc85a91fde393a55b98893f1cecefae859";
+  const SAFE = "0x1d302488ce1d5f2e6434deeccadefebe2c9405b8";
+  const addAgent = (agent: string) => "0x01000009" + ethers.zeroPadValue(agent, 32).slice(2) + name;
+  const action16 = (value: number) =>
+    "0x01000010" + ethers.AbiCoder.defaultAbiCoder().encode(["address", "uint8"], [SAFE, value]).slice(2);
+  const rotation = [
+    "0x0000ffffffffffffffffffffffffffffff010000090000000000000000000000",
+    "0x000fff0000000000000000000000000000000000000000000000000000000000",
+    "0x001e000000000000ffffffffffffffffff000000000000000000000000000000",
+    "0x002dffffffffffffffffffffffffffffff000000000000000000000000000000",
+    "0x003cffffffffffffffffffffffffffffff000000000000004000000000000000",
+    "0x004bffffffffffffffffffffffffffffff000000000000000000000000000000",
+    "0x005affffffffffffffffffffffffffffff00000000000000000008736274632d",
+    "0x0069ffffffffffffffffffffffffffffff303168000000000000000000000000",
+    "0x0075ffffffffffffffffffffffffffffff000000000000000000000000000000",
+  ].map((compValue) => node(RolesV2Operator.Bitmask, compValue));
+  const rule = node(RolesV2Operator.Matches, "0x", [
+    node(RolesV2Operator.Or, "0x", [
+      exact(addAgent(AGENT)),
+      exact(addAgent(ethers.ZeroAddress)),
+      exact(action16(3)),
+      exact(action16(2)),
+      node(RolesV2Operator.And, "0x", rotation, RolesV2ParameterType.None),
+    ], RolesV2ParameterType.None),
+  ], RolesV2ParameterType.Calldata);
+
+  it("reads the action ids under the ABI head of an exact value", () => {
+    expect(coreWriterActionNames(rule)).toEqual(["addApiWallet", "action16"]);
+  });
+
+  it("names the pinned agent and the rotation, not any action", () => {
+    expect(coreWriterAgents(rule)).toEqual([ethers.getAddress(AGENT), "any"]);
+  });
+
+  it("still reads an exact value that carries no ABI head", () => {
+    const raw = node(RolesV2Operator.EqualTo, addAgent(AGENT));
+    expect(patternsOf(raw)![0].get(3)).toEqual({ mask: 0xff, value: 9 });
   });
 });

@@ -1,7 +1,7 @@
 <template>
   <div v-if="appSettingsStore.isManageMode" class="permissions">
     <UiMainCard
-      v-if="fund?.fundFactoryContractV2Used"
+      v-if="isRolesV2"
       class="permissions__content brand_card"
     >
       <div class="v2_head">
@@ -317,6 +317,7 @@ import {
 } from "~/composables/permissions/activationProposal";
 import {
   buildAssignRolesCalldata,
+  detectRolesVersion,
   fetchRoleMembers,
 } from "~/composables/permissions/useRoleExecution";
 import {
@@ -398,8 +399,25 @@ const {
   fetchPermissions,
 } = useRoles(fund.chainId, fund.address);
 
+/**
+ * Which Roles generation the vault's modifier is. The factory flag says how
+ * the vault was created, not which modifier sits behind its Safe: a vault
+ * from another factory (Smart Bitcoin 01 High on HyperEVM, a copy of the V1
+ * factory) carries a Roles V2 modifier while it is listed as V1, and the V1
+ * view then shows an empty role. So a vault the flag does not call V2 has its
+ * modifier probed on chain; null while that is not known.
+ */
+const modifierVersion = ref<RolesVersion | null>(null);
+const isProbingModifierVersion = ref(false);
+const isRolesV2 = computed(
+  () =>
+    !!fund?.fundFactoryContractV2Used ||
+    modifierVersion.value === RolesVersion.V2,
+);
+
 const isLoading = computed(() =>
   isFetchingPermissions.value ||
+  isProbingModifierVersion.value ||
   actionStateStore.isActionState("fetchRoleModAddressAddressAction", ActionState.Loading),
 );
 const roleModAddress = ref("");
@@ -489,7 +507,7 @@ const refreshActivationProposals = async () => {
 };
 
 const refreshActivationState = async () => {
-  if (!fund?.fundFactoryContractV2Used || !fund?.address) return;
+  if (!isRolesV2.value || !fund?.address) return;
   try {
     activationState.value = await fetchActivationState(
       fund.chainId,
@@ -645,7 +663,7 @@ const refreshHasAdminRole = async () => {
     scopeLogsApplied = 0;
   }
   scopeLogsError.value = "";
-  if (!fund?.fundFactoryContractV2Used || !modifier) return;
+  if (!isRolesV2.value || !modifier) return;
   isReadingScopeLogs.value = true;
   try {
     // One read of the modifier's log answers every question here: whether
@@ -1145,11 +1163,25 @@ const fetchRolesAndPermissions = async () => {
   }
 
   try {
-    roleModAddress.value = await fundStore.fetchRoleModAddress(fund.address);
+    const modifier = await fundStore.fetchRoleModAddress(fund.address);
+    roleModAddress.value = modifier;
+    if (fund?.fundFactoryContractV2Used || !modifier) {
+      modifierVersion.value = null;
+    } else {
+      // Falls back to V1 when no RPC answers: the view this vault had before.
+      isProbingModifierVersion.value = true;
+      try {
+        const version = await detectRolesVersion(fund.chainId, modifier, RolesVersion.V1);
+        // A later run for another modifier owns the answer.
+        if (roleModAddress.value === modifier) modifierVersion.value = version;
+      } finally {
+        isProbingModifierVersion.value = false;
+      }
+    }
     // The V1 zodiac subgraph knows nothing about V2 modifiers; on V2 the
     // members component reads membership straight off the chain once it has
     // the address, so there is nothing to fetch here.
-    if (!fund?.fundFactoryContractV2Used) {
+    if (!isRolesV2.value) {
       await fetchPermissions(roleModAddress.value);
     }
   } catch (error) {
@@ -1162,7 +1194,7 @@ const fetchRolesAndPermissions = async () => {
 const navigateToCreatePermissions = async () => {
   // V1 pre-populates the proposal from the subgraph-backed role editor; a V2
   // proposal starts from a clean slate on the delegated-permissions page.
-  if (!fund?.fundFactoryContractV2Used) {
+  if (!isRolesV2.value) {
     try {
       permissionsProposalStore.rawTransactions = await roleStore.updateRole(fund.chainId);
     } catch (e: any) {
