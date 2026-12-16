@@ -604,7 +604,11 @@ const tagFor = (name: string) =>
  */
 const coreWriterTags = (actions: string[], conditions: IConditionNode | undefined): string[] =>
   actions.flatMap((action) => {
-    if (action !== "addApiWallet") return [CORE_ACTION_TAGS[action] ?? tagFor(action)];
+    if (action !== "addApiWallet") {
+      // An action id the table does not know yet keeps its number.
+      const unknownId = /^action(\d+)$/.exec(action)?.[1];
+      return [CORE_ACTION_TAGS[action] ?? (unknownId ? `Action ${unknownId}` : tagFor(action))];
+    }
     const agents = coreWriterAgents(conditions) ?? [];
     if (!agents.length) return [CORE_ACTION_TAGS[action]];
     return agents.map((agent) =>

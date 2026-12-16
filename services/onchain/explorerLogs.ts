@@ -59,8 +59,9 @@ export class ExplorerLogsUnavailableError extends Error {
   constructor(chainId: ChainId, cause?: unknown) {
     super(
       `No block explorer could serve the log history for chain ${chainId}. ` +
-      "Etherscan's V2 API covers Ethereum, Polygon, Arbitrum and HyperEVM and " +
-      "needs ETHERSCAN_KEY to be set.",
+      "Etherscan's V2 API covers Ethereum, Polygon and Arbitrum on the free " +
+      "plan (HyperEVM and Base need a paid one) and needs ETHERSCAN_KEY to " +
+      "be set.",
     );
     this.name = "ExplorerLogsUnavailableError";
     this.cause = cause;
