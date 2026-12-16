@@ -5,7 +5,7 @@
       subtitle="Management Fee"
       subtitle2="Distributed to"
       :title3="formatPeriod(fund?.managementPeriod)"
-      subtitle3="Fee Period (Days)"
+      subtitle3="Fee Period"
       class="main_grid__item"
     >
       <template #title2>
@@ -23,7 +23,7 @@
       subtitle2="Distributed to"
       :grow-column2="true"
       :title3="formatPeriod(fund?.performancePeriod)"
-      subtitle3="Fee Period (Days)"
+      subtitle3="Fee Period"
       class="main_grid__item"
     >
       <template #title2>
@@ -73,6 +73,7 @@ import { computed } from "vue";
 import type IFund from "~/types/fund";
 import AddressLink from "~/components/common/AddressLink.vue";
 import { isZeroAddress } from "~/composables/addressUtils";
+import { formatFeePeriod } from "~/composables/feePeriod";
 
 const props = defineProps({
   fund: {
@@ -81,10 +82,8 @@ const props = defineProps({
   },
 });
 
-const formatPeriod = (period?: any) => {
-  if (period === 0) return "365";
-  return JSON.stringify(period);
-};
+/** Periods are stored in seconds, 0 meaning a year (composables/feePeriod.ts). */
+const formatPeriod = (period?: any) => formatFeePeriod(period);
 
 const formatFee = (feeBps?: any) => {
   if (feeBps === undefined || feeBps === null) return "N/A";

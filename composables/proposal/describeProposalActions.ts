@@ -10,6 +10,7 @@ import {
   RolesV2ParameterType,
 } from "~/composables/permissions/rolesV2Permissions";
 import type IFund from "~/types/fund";
+import { feePeriodSeconds, formatFeePeriod, isDefaultFeePeriod } from "~/composables/feePeriod";
 import { flattenAbiFunctionInputs } from "~/composables/zodiac-roles/flattenAbiFunctionInputs";
 import { describeBitmask } from "~/composables/permissions/coreWriterPatterns";
 
@@ -951,7 +952,7 @@ export type SettingsRowKind =
   | "percent"
   | "url"
   | "bool"
-  | "days"
+  | "period"
   | "number";
 
 export interface ISettingsRow {
@@ -977,7 +978,7 @@ const normalizeForCompare = (value: string | string[] | undefined, kind: Setting
   }
   const trimmed = String(value).trim();
   if (kind === "address") return trimmed.toLowerCase();
-  if (kind === "days") return trimmed === "0" ? "365" : trimmed;
+  if (kind === "period") return String(feePeriodSeconds(trimmed));
   if (kind === "percent" || kind === "number") {
     const asNumber = Number(trimmed);
     return Number.isNaN(asNumber) ? trimmed : String(asNumber);
@@ -1052,10 +1053,10 @@ export const buildSettingsSections = (
         row("withdrawFeeRecipient", "Redemption fee recipient", "address", collectors[1], fund?.withdrawFeeAddress),
         row("managementFee", "Management fee", "percent", percent(settings.managementFee), fund?.managementFee !== undefined ? percent(fund.managementFee) : undefined),
         row("managementFeeRecipient", "Management fee recipient", "address", collectors[2], fund?.managementFeeAddress),
-        row("managementFeePeriod", "Management fee period", "days", orUndefined(decoded?._feeManagePeriod), fund?.managementPeriod),
+        row("managementFeePeriod", "Management fee period", "period", orUndefined(decoded?._feeManagePeriod), fund?.managementPeriod),
         row("performanceFee", "Performance fee", "percent", percent(settings.performanceFee), fund?.performanceFee !== undefined ? percent(fund.performanceFee) : undefined),
         row("performanceFeeRecipient", "Performance fee recipient", "address", collectors[3], fund?.performanceFeeAddress),
-        row("performanceFeePeriod", "Performance fee period", "days", orUndefined(decoded?._feePerformancePeriod), fund?.performancePeriod),
+        row("performanceFeePeriod", "Performance fee period", "period", orUndefined(decoded?._feePerformancePeriod), fund?.performancePeriod),
         row("hurdleRate", "Hurdle rate", "percent", percent(settings.performaceHurdleRateBps), fund?.performaceHurdleRateBps !== undefined ? percent(fund.performaceHurdleRateBps) : undefined),
       ],
     },
@@ -1093,9 +1094,8 @@ export const countChangedSettings = (sections: ISettingsSection[]): number =>
     0,
   );
 
-/** Days as the contract stores them: 0 means the 365-day default. */
-export const formatFeePeriodDays = (value: string | string[]): string => {
-  const days = String(value);
-  if (days === "0" || days === "") return "365 days (default)";
-  return `${days} ${days === "1" ? "day" : "days"}`;
+/** A fee period as the contract stores it: seconds, with 0 meaning the default year. */
+export const formatFeePeriodLabel = (value: string | string[]): string => {
+  const raw = String(value);
+  return isDefaultFeePeriod(raw) ? "365 days (default)" : formatFeePeriod(raw);
 };

@@ -112,6 +112,7 @@ import { useRouter } from "vue-router";
 import type { AbiFunctionFragment } from "web3";
 import { encodeFunctionCall } from "web3-eth-abi";
 import { GovernableFund } from "~/assets/contracts/GovernableFund";
+import { feePeriodDaysText, feePeriodDaysToSeconds } from "~/composables/feePeriod";
 import { MIN_QUORUM_PERCENT } from "~/composables/formRules";
 import { useFundStore } from "~/store/fund/fund.store";
 import { useToastStore } from "~/store/toasts/toast.store";
@@ -197,10 +198,8 @@ const whitelistAddresses = ref<IWhitelist[]>([]);
 const isWhitelistedDeposits = ref(false);
 
 
-// if fee period is 0 set it to 365
-const parsedFeePeriod = (value: string) => {
-  return value === "0" ? "365" : value;
-};
+// The form asks for days; the contract stores seconds, 0 meaning a year.
+const parsedFeePeriod = (value: string) => feePeriodDaysText(value);
 
 // helper function to generate fields
 function generateFields(section: IStepperSection, proposal: IProposal) {
@@ -594,21 +593,23 @@ const formatProposalData = () => {
     plannedSettlementPeriod: getFieldValueByFieldKey("plannedSettlementPeriod"),
     minLiquidAssetShare: getFieldValueByFieldKey("minLiquidAssetShare"),
   };
-  // performance and management periods
-  const isPerformancePeriod365 = getFieldValueByFieldKey("performanceFeePeriod") === "365";
-  // const isManagementPeriod365 = getFieldValueByFieldKey("managementFeePeriod") === "365";
+  // Performance and management periods, in seconds as the contract keeps
+  // them (composables/feePeriod.ts). A period the form leaves alone goes back
+  // exactly as stored, so a settings proposal never rewrites it on the side.
+  const performanceDays = String(getFieldValueByFieldKey("performanceFeePeriod") ?? "");
   const isPerformancePeriodToggledOff = toggledOffFields.value.includes(
     "performanceFeePeriod",
   );
-  // const isManagementPeriodToggledOff = toggledOffFields.value.includes(
-  //   "managementFeePeriod",
-  // );
 
-  const performancePeriod =
-    isPerformancePeriodToggledOff || isPerformancePeriod365
-      ? 0
-      : parseInt(getFieldValueByFieldKey("performanceFeePeriod") as string);
-  const managementPeriod = 0; // Note from Rok: always submit 0 here for now
+  const performancePeriod = isPerformancePeriodToggledOff
+    ? 0
+    : performanceDays === feePeriodDaysText(fund.performancePeriod)
+      ? fund.performancePeriod || 0
+      : feePeriodDaysToSeconds(performanceDays);
+  // The management period has no field (removed on Rok's note). It used to be
+  // sent as 0, which silently reset any vault storing a shorter period, such
+  // as 14 days, to a year; it now keeps what the vault stores.
+  const managementPeriod = fund.managementPeriod || 0;
 
   // ABI order: _feePerformancePeriod then _feeManagePeriod.
   return [

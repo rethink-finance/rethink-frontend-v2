@@ -18,6 +18,9 @@
       <div v-for="row in feeRows" :key="row.label" class="fund_fees__grid">
         <div class="fund_fees__label">
           {{ row.label }}
+          <div v-if="row.period" class="fund_fees__period">
+            {{ row.period }}
+          </div>
         </div>
         <div class="fund_fees__value">
           {{ row.value }}
@@ -40,6 +43,7 @@
 import type IFund from "~/types/fund";
 import AddressLink from "~/components/common/AddressLink.vue";
 import { isZeroAddress } from "~/composables/addressUtils";
+import { formatFeePeriod, isDefaultFeePeriod } from "~/composables/feePeriod";
 
 const props = defineProps({
   fund: {
@@ -55,37 +59,34 @@ const formatFee = (feeBps?: string) => {
 };
 
 /**
- * Accrual periods are annual unless a vault says otherwise ("0" in the
- * contracts also means the default year), so the period is only worth the
- * space when it deviates — a row reading "25% · 365 days" says nothing the
- * reader did not already assume.
- */
-const DEFAULT_PERIOD_DAYS = 365;
-
-const formatRate = (feeBps?: string, period?: string) => {
-  const rate = formatFee(feeBps);
-  const days = Number(period);
-  if (!days || days === DEFAULT_PERIOD_DAYS) return rate;
-  return `${rate} · ${days} ${days === 1 ? "day" : "days"}`;
-};
-
-/**
  * A recipient only means something when there is a fee to receive. A vault
  * that leaves a collector address configured at a 0% rate still collects
  * nothing, so the address would read as a claim the numbers contradict.
  */
 const hasFee = (feeBps?: string) => Number(feeBps) > 0;
 
+/**
+ * Accrual periods are annual unless a vault says otherwise, so a period is only
+ * worth the space when it deviates: a line reading "365 days" says nothing the
+ * reader did not already assume. It sits under the fee's name rather than next
+ * to the rate, whose column is sized for a percentage alone. The contract keeps
+ * periods in seconds (see composables/feePeriod.ts).
+ */
+const formatPeriod = (feeBps?: string, period?: string) =>
+  !hasFee(feeBps) || isDefaultFeePeriod(period) ? "" : `Per ${formatFeePeriod(period)}`;
+
 const feeRows = computed(() => [
   {
     label: "Performance fee",
-    value: formatRate(props.fund?.performanceFee, props.fund?.performancePeriod),
+    value: formatFee(props.fund?.performanceFee),
+    period: formatPeriod(props.fund?.performanceFee, props.fund?.performancePeriod),
     recipient: props.fund?.performanceFeeAddress,
     hasFee: hasFee(props.fund?.performanceFee),
   },
   {
     label: "Management fee",
-    value: formatRate(props.fund?.managementFee, props.fund?.managementPeriod),
+    value: formatFee(props.fund?.managementFee),
+    period: formatPeriod(props.fund?.managementFee, props.fund?.managementPeriod),
     recipient: props.fund?.managementFeeAddress,
     hasFee: hasFee(props.fund?.managementFee),
   },
@@ -150,6 +151,13 @@ const feeRows = computed(() => [
   &__label {
     font-size: 13.5px;
     color: $color-text-irrelevant;
+  }
+
+  &__period {
+    margin-top: 0.125rem;
+    font-family: $font-mono;
+    font-size: 11px;
+    color: $color-steel-blue;
   }
 
   &__value {

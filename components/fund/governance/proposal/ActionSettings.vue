@@ -96,7 +96,7 @@ import { useFundStore } from "~/store/fund/fund.store";
 import {
   buildSettingsSections,
   countChangedSettings,
-  formatFeePeriodDays,
+  formatFeePeriodLabel,
   type ISettingsRow,
 } from "~/composables/proposal/describeProposalActions";
 
@@ -179,8 +179,8 @@ const display = (row: ISettingsRow, value: string | string[] | undefined): strin
   switch (row.kind) {
     case "percent":
       return text === "" ? "" : `${text}%`;
-    case "days":
-      return formatFeePeriodDays(text);
+    case "period":
+      return formatFeePeriodLabel(text);
     case "bool":
       return text === "true" ? "yes" : "no";
     default:
