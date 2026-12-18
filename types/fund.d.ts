@@ -65,6 +65,8 @@ export default interface IFund {
   lastNAVUpdateTotalNAV?: bigint;
   lastNAVUpdateTotalSupply?: bigint;
   totalSimulatedNav?: bigint;
+  /** Share supply at the moment totalSimulatedNav was calculated. */
+  totalSimulatedNavTotalSupply?: bigint;
   totalSimulatedNavCalculatedAt?: string;
   totalSimulatedNavCalculatedAtISO?: string;
   totalSimulatedNavFormatted?: string;

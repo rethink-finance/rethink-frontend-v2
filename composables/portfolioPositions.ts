@@ -13,7 +13,9 @@ import {
   fetchFundDailyNavSnapshotsAction,
   fetchFundNavUpdatesAction,
 } from "~/store/funds/actions/fetchFundNavUpdates.action";
+import { fetchFundLatestSnapshotAction } from "~/store/funds/actions/fetchFundLatestSnapshot.action";
 import { collectSeries } from "~/composables/monthlyReturns";
+import { liveShareValue } from "~/composables/liveShareValue";
 import {
   buildShareBalanceHistory,
   buildVaultValueSeries,
@@ -58,7 +60,10 @@ export interface PortfolioPosition {
   fund: IFund;
   /** Vault tokens held, on chain. */
   shares: bigint;
-  /** What those tokens are worth in the vault's base asset, on chain. */
+  /**
+   * What those tokens are worth in the vault's base asset, at its current
+   * valuation — or the contract's own figure where there is none.
+   */
   valueRaw: bigint;
   value: number;
   /** Paid in less taken out, in the base asset — the cash cost of the position. */
@@ -365,9 +370,11 @@ interface HeldVault {
 }
 
 /**
- * The fast half of a position: balance from the chain, price history from the
- * backend. Nothing here needs the flows, so the whole scan runs while they are
- * still being fetched.
+ * The fast half of a position: balance from the chain, valuation and price
+ * history from the backend. The value is settled here, before anything is
+ * derived from it: the price history is scaled to it and the return is measured
+ * on it, so all three have to come from the same figure. Nothing here needs the
+ * flows, so the whole scan runs while they are still being fetched.
  */
 const scanHeldVault = async (
   fund: IFund,
@@ -376,13 +383,28 @@ const scanHeldVault = async (
   const held = await fetchPosition(fund, account);
   if (!held) return undefined;
 
-  const shares = toNumber(held.shares, fund.fundToken?.decimals ?? 18);
-  const value = toNumber(held.valueRaw, fund.baseToken?.decimals ?? 18);
+  const [series, valuation] = await Promise.all([
+    fetchPriceSeries(fund),
+    fetchFundLatestSnapshotAction(fund).catch((error) => {
+      console.warn(`No live valuation for ${fund.address}`, error);
+      return undefined;
+    }),
+  ]);
+  const valueRaw =
+    liveShareValue(held.shares, valuation, series.lastSettlement) ??
+    held.valueRaw;
 
-  const series = await fetchPriceSeries(fund);
+  const shares = toNumber(held.shares, fund.fundToken?.decimals ?? 18);
+  const value = toNumber(valueRaw, fund.baseToken?.decimals ?? 18);
   const prices = calibrateToPosition(series.prices, shares, value);
 
-  return { fund, ...held, prices, lastSettlement: series.lastSettlement };
+  return {
+    fund,
+    shares: held.shares,
+    valueRaw,
+    prices,
+    lastSettlement: series.lastSettlement,
+  };
 };
 
 /**

@@ -129,6 +129,7 @@ const parseFundSnapshotResponse = (fund: IFund, data: any): IFund => {
     totalSimulatedNavCalculatedAtISO: data?.calculatedAt,
     sharePrice: noSharePrice ? undefined : data?.sharePrice,
     totalSimulatedNav: BigInt(data?.totalSimulatedNav || 0),
+    totalSimulatedNavTotalSupply: data?.totalSupply ? BigInt(data.totalSupply) : undefined,
     totalSimulatedNavFormatted: data?.totalSimulatedNavFormatted,
     totalSimulatedNavUSD: data?.totalSimulatedNavUSD,
     totalSimulatedNavUSDFormatted: data?.totalSimulatedNavUSDFormatted,

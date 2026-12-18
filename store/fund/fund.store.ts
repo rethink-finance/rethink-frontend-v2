@@ -40,6 +40,7 @@ import type { Explorer } from "~/services/explorer";
 import { useAccountStore } from "~/store/account/account.store";
 import { fetchFundSettingsAction } from "~/store/fund/actions/fetchFundSettings.action";
 import { resolveEffectiveTotalSupply } from "~/store/funds/config/syntheticSupply.config";
+import { liveShareValue } from "~/composables/liveShareValue";
 import { useFundsStore } from "~/store/funds/funds.store";
 import { networksMap } from "~/store/web3/networksMap";
 import { useWeb3Store } from "~/store/web3/web3.store";
@@ -254,15 +255,23 @@ export const useFundStore = defineStore({
     },
     userCurrentValue(): bigint {
       /**
-       * User current value (in base currency) is calculated as:
+       * What the user's shares are worth at the vault's current valuation, see
+       * liveShareValue. Where there is no usable one, the contract's own figure:
        * (totalNAV() * balanceOf(ownr)) / totalSupply();
        *
        * But if there are no NAV updates yet, we should take _totalDepositBal instead of totalNAV(), as totalNAV()
        * in the fund GovernableFund.sol contract is not updated yet, (_nav is zero).
        */
-      // If any NAV update exists, we can just return the totalNAV value from the admin contract.
-      if (this.fundLastNAVUpdate?.timestamp)
-        return this.fundUserData?.fundShareValue || 0n;
+      if (this.fundLastNAVUpdate?.timestamp) {
+        return (
+          liveShareValue(
+            this.fundUserData?.fundTokenBalance,
+            this.fund,
+            this.fundLastNAVUpdate.timestamp,
+          ) ??
+          (this.fundUserData?.fundShareValue || 0n)
+        );
+      }
 
       // There was no NAV update yet, we have to calculate the NAV with the totalDepositBalance.
       const fundTokenTotalSupply = this.fund?.fundTokenTotalSupply || 0n;
