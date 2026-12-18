@@ -14,6 +14,7 @@ import type IFund from "~/types/fund";
  */
 export const LIVE_FIGURE_FIELDS = [
   "totalSimulatedNav",
+  "totalSimulatedNavTotalSupply",
   "totalSimulatedNavFormatted",
   "totalSimulatedNavUSD",
   "totalSimulatedNavUSDFormatted",
