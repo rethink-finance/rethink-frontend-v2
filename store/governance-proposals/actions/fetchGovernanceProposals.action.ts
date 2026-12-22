@@ -1,7 +1,10 @@
 import { useGovernanceProposalsStore } from "../governance_proposals.store";
 import { fetchBackendProposals } from "~/services/backend/governance";
 import { fetchOnChainProposals } from "~/services/onchain/proposals";
-import { fetchSubgraphGovernorProposals } from "~/services/subgraph";
+import {
+  fetchSubgraphGovernorProposals,
+  isGovernorIndexed,
+} from "~/services/subgraph";
 import { isRethinkSubgraphFresh } from "~/services/subgraph/freshness";
 import { useFundStore } from "~/store/fund/fund.store";
 import { ChainId } from "~/types/enums/chain_id";
@@ -118,32 +121,12 @@ export const fetchGovernanceProposalsAction = async (): Promise<any> => {
   // against" from "we could not read its history" — which is the whole reason
   // the note above the table exists.
   try {
-    const onChain = await fetchOnChainProposals(
-      fund.chainId,
-      fund.governorAddress,
-      fund?.governanceToken?.address ?? fund.address,
+    const mappedProposals = await fetchProposalsFromChain(
+      fund,
+      blockTimeContext,
+      roleModAddress,
     );
     setProposalsSource(fund.chainId, fund.address, DelegatesSource.OnChain);
-
-    const mappedProposals = await Promise.all(
-      onChain.proposals.map((proposal: any) =>
-        _mapSubgraphProposalToProposal(
-          proposal,
-          BigInt(
-            onChain.points[proposal.proposalId]?.totalSupply || "0",
-          ) as unknown as number,
-          blockTimeContext,
-          fund?.governanceToken?.decimals || 18,
-          BigInt(onChain.points[proposal.proposalId]?.quorumNumerator || "0"),
-          BigInt(onChain.quorumDenominator || "1"),
-          blockTimeStore.getTimestampForBlock,
-          fund?.clockMode?.mode as ClockMode,
-          roleModAddress ?? "",
-          fund?.safeAddress ?? "",
-          fund?.address ?? "",
-        ),
-      ),
-    );
     governanceProposalStore.storeProposals(
       fund.chainId,
       fund.address,
@@ -156,6 +139,39 @@ export const fetchGovernanceProposalsAction = async (): Promise<any> => {
     setProposalsSource(fund.chainId, fund.address, DelegatesSource.Unavailable);
     throw error;
   }
+};
+
+/** The vault's proposals off its governor's own event log, mapped, not stored. */
+export const fetchProposalsFromChain = async (
+  fund: any,
+  blockTimeContext: any,
+  roleModAddress: string | undefined,
+) => {
+  const blockTimeStore = useBlockTimeStore();
+  const onChain = await fetchOnChainProposals(
+    fund.chainId,
+    fund.governorAddress,
+    fund?.governanceToken?.address ?? fund.address,
+  );
+  return await Promise.all(
+    onChain.proposals.map((proposal: any) =>
+      _mapSubgraphProposalToProposal(
+        proposal,
+        BigInt(
+          onChain.points[proposal.proposalId]?.totalSupply || "0",
+        ) as unknown as number,
+        blockTimeContext,
+        fund?.governanceToken?.decimals || 18,
+        BigInt(onChain.points[proposal.proposalId]?.quorumNumerator || "0"),
+        BigInt(onChain.quorumDenominator || "1"),
+        blockTimeStore.getTimestampForBlock,
+        fund?.clockMode?.mode as ClockMode,
+        roleModAddress ?? "",
+        fund?.safeAddress ?? "",
+        fund?.address ?? "",
+      ),
+    ),
+  );
 };
 
 const fetchProposalsFromSubgraph = async (
@@ -180,6 +196,13 @@ const fetchProposalsFromSubgraph = async (
       governorAddress: fund?.governorAddress,
     },
   );
+
+  if (
+    !fetchedProposals.length &&
+    !(await isGovernorIndexed(fund.chainId, fund.governorAddress))
+  ) {
+    throw new Error(`The subgraph does not index governor ${fund.governorAddress}`);
+  }
 
   const proposalsWithPoints = fetchedProposals.map((proposal) => ({
     proposal,

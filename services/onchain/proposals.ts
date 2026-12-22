@@ -1,9 +1,6 @@
 import { ethers } from "ethers";
-import {
-  ExplorerLogsUnavailableError,
-  fetchExplorerLogs,
-  type ExplorerLog,
-} from "./explorerLogs";
+import { ExplorerLogsUnavailableError, type ExplorerLog } from "./explorerLogs";
+import { fetchVaultContractLogs } from "./vaultContractLogs";
 import { RethinkFundGovernor } from "~/assets/contracts/RethinkFundGovernor";
 import { ERC20Votes } from "~/assets/contracts/ERC20Votes";
 import { useWeb3Store } from "~/store/web3/web3.store";
@@ -14,11 +11,10 @@ import type ISubgraphGovernanceProposal from "~/types/subgraph_governance_propos
  * Governance proposals read straight off the governor's event log.
  *
  * The third and last tier behind the backend index and the subgraph, and the
- * only one that answers on a chain the subgraph was never deployed to —
- * HyperEVM has no Rethink subgraph at all, so before this existed every vault
- * there sat permanently behind a "proposals could not be refreshed" note, with
- * no way to tell a vault that has never been proposed against from one whose
- * history simply could not be loaded.
+ * only one that answers for a vault neither of them indexes, such as one from
+ * a third-party factory (Smart Bitcoin 01 High). Without it there is no way to
+ * tell a vault that has never been proposed against from one whose history
+ * simply could not be loaded.
  *
  * Returns the same shape the subgraph query does, so the existing mapper
  * formats all three sources identically. Mirrors the fold the backend indexer
@@ -58,7 +54,7 @@ export const fetchOnChainProposals = async (
   points: Record<string, IOnChainProposalPoints>;
 }> => {
   const web3Store = useWeb3Store();
-  const logs = await fetchExplorerLogs(chainId, governorAddress);
+  const logs = await fetchVaultContractLogs(chainId, governorAddress);
 
   const proposals = new Map<string, any>();
   // Deduped by voter: a vote emits exactly one of VoteCast/VoteCastWithParams,

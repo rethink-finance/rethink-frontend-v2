@@ -1,5 +1,8 @@
 import { useGovernanceProposalsStore } from "../governance_proposals.store";
-import { fetchRoleModAddressOrEmpty } from "./fetchGovernanceProposals.action";
+import {
+  fetchProposalsFromChain,
+  fetchRoleModAddressOrEmpty,
+} from "./fetchGovernanceProposals.action";
 
 import { fetchBackendProposals } from "~/services/backend/governance";
 import { fetchSubgraphGovernorProposal } from "~/services/subgraph";
@@ -56,10 +59,20 @@ export const fetchGovernanceProposalAction = async (
     {
       governorAddress: fund?.governorAddress,
       proposalId,
-    });
+    }).catch(() => undefined);
   console.log("indexer raw fetched proposal", proposal);
   const blockTimeContext = await blockTimeStore.initializeBlockTimeContext(fund.chainId);
   const roleModAddress = await fetchRoleModAddressOrEmpty(fund.address);
+
+  // The subgraph is down or does not index this vault: read the governor itself.
+  if (!proposal) {
+    const onChainProposal = (
+      await fetchProposalsFromChain(fund, blockTimeContext, roleModAddress)
+    ).find((p) => String(p.proposalId) === String(proposalId));
+    if (!onChainProposal) throw new Error(`Proposal ${proposalId} not found`);
+    governanceProposalStore.storeProposal(fund.chainId, fund.address, onChainProposal);
+    return onChainProposal;
+  }
 
   const timepoint =
     fund?.clockMode?.mode === ClockMode.BlockNumber

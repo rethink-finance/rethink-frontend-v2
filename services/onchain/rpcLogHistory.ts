@@ -195,6 +195,20 @@ export const rpcCall = async (rpcUrl: string, method: string, params: unknown[])
   throw lastError ?? new Error(`${rpcUrl} did not answer ${method}`);
 };
 
+/** Tries each RPC in turn, since one of them refuses block lookups. */
+export const callAnyRpc = async (rpcUrls: string[], method: string, params: unknown[]) => {
+  let lastError: unknown;
+  for (const rpcUrl of rpcUrls) {
+    try {
+      const result = await rpcCall(rpcUrl, method, params);
+      if (result) return result;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error(`No RPC answered ${method}`);
+};
+
 interface ICachedHistory {
   /** The head the logs were read up to. */
   toBlock: number;

@@ -303,3 +303,11 @@ export const FETCH_USER_FLOWS = gql`
     }
   }
 `;
+
+export const FETCH_GOVERNOR = gql`
+  query FetchGovernor($id: ID!) {
+    governor(id: $id) {
+      id
+    }
+  }
+`;

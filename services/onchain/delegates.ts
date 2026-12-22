@@ -1,5 +1,5 @@
 import { Web3 } from "web3";
-import { fetchExplorerLogs } from "./explorerLogs";
+import { fetchVaultContractLogs } from "./vaultContractLogs";
 import { ERC20Votes } from "~/assets/contracts/ERC20Votes";
 import { useWeb3Store } from "~/store/web3/web3.store";
 import { ChainId } from "~/types/enums/chain_id";
@@ -43,8 +43,8 @@ const topicToAddress = (topic: string): string =>
  * first, which serves the whole history unbounded, and fall back to asking each
  * configured RPC for the full range and taking the first that obliges. As of
  * 2026-08-10 that is `arb1.arbitrum.io/rpc` on Arbitrum and
- * `polygon.gateway.tenderly.co` on Polygon; on HyperEVM every RPC caps the
- * range, so the explorer is the only path that answers there.
+ * `polygon.gateway.tenderly.co` on Polygon; on HyperEVM, where every RPC caps
+ * the range and no explorer answers, the history is walked in block windows.
  */
 const fetchDelegateChangedLogs = async (
   chainId: ChainId,
@@ -55,7 +55,7 @@ const fetchDelegateChangedLogs = async (
   let lastError: unknown;
 
   try {
-    return await fetchExplorerLogs(chainId, votingContract, DELEGATE_CHANGED_TOPIC);
+    return await fetchVaultContractLogs(chainId, votingContract, DELEGATE_CHANGED_TOPIC);
   } catch (error: any) {
     console.debug(
       "Explorer log history unavailable, falling back to RPC:",

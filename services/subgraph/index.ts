@@ -5,6 +5,7 @@ import {
   FETCH_DELEGATES,
   FETCH_GOVERNANCE_PROPOSAL,
   FETCH_GOVERNANCE_PROPOSALS,
+  FETCH_GOVERNOR,
   FETCH_FUND_FLOWS,
   FETCH_FUND_FLOWS_BY_NAMES,
   FETCH_USER_FLOWS,
@@ -46,6 +47,27 @@ export const fetchSubgraphGovernorProposals = async (
     console.error("Error fetching governor proposals:", error);
     throw error;
   }
+};
+
+/**
+ * Whether the subgraph follows this governor at all. It answers "no proposals"
+ * the same way for a governor that has none and for one it has never heard of
+ * (a vault from another factory), so an empty list needs this to be believed.
+ */
+export const isGovernorIndexed = async (
+  chainId: ChainId,
+  governorAddress: string,
+): Promise<boolean> => {
+  const client = useNuxtApp().$getApolloClient(chainId) as ApolloClient<any>;
+  if (!client) {
+    throw new Error("Apollo client not found");
+  }
+  const { data } = await client.query<{ governor: { id: string } | null }>({
+    query: FETCH_GOVERNOR,
+    variables: { id: governorAddress.toLowerCase() },
+    fetchPolicy: "network-only",
+  });
+  return Boolean(data?.governor);
 };
 
 export interface GovernorProposalResponse {

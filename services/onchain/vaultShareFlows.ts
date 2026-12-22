@@ -2,8 +2,8 @@ import { ethers } from "ethers";
 import { ChainId } from "~/types/enums/chain_id";
 import {
   BEACON_UPGRADED_TOPIC,
+  callAnyRpc,
   fetchRpcContractLogs,
-  rpcCall,
 } from "~/services/onchain/rpcLogHistory";
 import type { VaultFlow } from "~/services/vaultFlows";
 import type { SharePriceObservation } from "~/composables/monthlyReturns";
@@ -129,20 +129,6 @@ export const depositSharePrices = (flows: VaultFlow[]): SharePriceObservation[] 
       timestamp: flow.timestamp * 1000,
       sharePrice: Number(flow.amount) / Number(flow.shares),
     }));
-
-/** Tries each RPC in turn, since one of them refuses block lookups. */
-const callAnyRpc = async (rpcUrls: string[], method: string, params: unknown[]) => {
-  let lastError: unknown;
-  for (const rpcUrl of rpcUrls) {
-    try {
-      const result = await rpcCall(rpcUrl, method, params);
-      if (result) return result;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError ?? new Error(`No RPC answered ${method}`);
-};
 
 // A mined transaction does not change, so each is read once per session.
 const transactionFlows = new Map<string, VaultFlow[]>();
