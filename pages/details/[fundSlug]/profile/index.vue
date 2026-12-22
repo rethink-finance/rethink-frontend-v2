@@ -1,9 +1,7 @@
 <template>
   <div v-if="appSettingsStore.isManageMode" class="curator_profile">
-    <div
-      v-if="!fund?.fundFactoryContractV2Used"
-      class="curator_profile__unsupported"
-    >
+    <v-skeleton-loader v-if="isProbingRoles" type="article" />
+    <div v-else-if="!isRolesV2" class="curator_profile__unsupported">
       Curator profile management needs a Roles V2 vault. This vault's
       permissions run on Roles V1 — use a governance fund-settings proposal
       instead.
@@ -86,6 +84,7 @@ import {
   sendCuratorTransaction,
   simulateCuratorTransaction,
 } from "~/composables/permissions/useCuratorExecution";
+import { useIsRolesV2 } from "~/composables/permissions/useIsRolesV2";
 import { fetchActivationState } from "~/composables/permissions/activationProposal";
 import { uploadVaultImage } from "~/composables/vaultImage";
 import { InputType, type IField } from "~/types/enums/input_type";
@@ -103,6 +102,7 @@ const appSettingsStore = useSettingsStore();
 const toastStore = useToastStore();
 
 const fund = useAttrs().fund as IFund;
+const { isRolesV2, isProbing: isProbingRoles } = useIsRolesV2(() => fund);
 
 const isLoading = ref(true);
 const isSubmitting = ref(false);
