@@ -115,7 +115,11 @@
       </div>
 
       <div v-if="!isLoading && !filteredRows.length" class="activity__empty">
-        No transactions yet
+        {{
+          onchainFailed
+            ? "Could not load the full history. Reload to try again."
+            : "No transactions yet"
+        }}
       </div>
     </div>
 
@@ -185,8 +189,13 @@ import {
   fetchExplorerVaultFlows,
   type VaultFlow,
 } from "~/services/vaultFlows";
+import {
+  fetchOnchainVaultFlows,
+  readsFlowsOnchain,
+} from "~/services/onchain/vaultShareFlows";
 import { formatTokenValue, formatNumberShort } from "~/composables/formatters";
 import { useFundStore } from "~/store/fund/fund.store";
+import { useWeb3Store } from "~/store/web3/web3.store";
 import { useActionStateStore } from "~/store/actionState.store";
 import { ActionState } from "~/types/enums/action_state";
 import {
@@ -267,6 +276,9 @@ const page = ref(1);
 const isLoading = ref(false);
 const subgraphFlows = ref<VaultFlow[]>([]);
 const explorerFlows = ref<VaultFlow[]>([]);
+const onchainFlows = ref<VaultFlow[]>([]);
+/** The chain could not be read, so an empty table does not mean no history. */
+const onchainFailed = ref(false);
 const settlementTxHashes = ref<SettlementTransactionLookup>({});
 // Read here rather than in the lookup: the lookup runs from a watcher, outside
 // any Nuxt instance.
@@ -316,16 +328,39 @@ const loadExplorerFlows = async (fund: IFund) => {
   );
 };
 
+const web3Store = useWeb3Store();
+
+const loadOnchainFlows = async (fund: IFund) => {
+  const chainId = fund.chainId as ChainId;
+  if (!readsFlowsOnchain(chainId)) return;
+  try {
+    const flows = await fetchOnchainVaultFlows(
+      chainId,
+      fund.address,
+      web3Store.networkRpcUrls(chainId),
+    );
+    // The read takes seconds; the page may be on another vault by now.
+    if (props.fund?.address === fund.address) onchainFlows.value = flows;
+  } catch (error) {
+    console.warn("Could not read vault flows from the chain", error);
+    if (props.fund?.address === fund.address) onchainFailed.value = true;
+  }
+};
+
 /**
- * Both feeds are asked for at once and merged as they land, so neither one
- * being slow or missing holds up the other.
+ * The feeds are asked for at once and merged as they land, so none of them
+ * being slow or missing holds up the others.
  */
 const loadFundFlows = async () => {
   const fund = props.fund;
   if (!fund?.address || !fund?.chainId) return;
   isLoading.value = true;
   try {
-    await Promise.all([loadSubgraphFlows(fund), loadExplorerFlows(fund)]);
+    await Promise.all([
+      loadSubgraphFlows(fund),
+      loadExplorerFlows(fund),
+      loadOnchainFlows(fund),
+    ]);
   } finally {
     isLoading.value = false;
   }
@@ -339,6 +374,8 @@ watch(
     settlementTxHashes.value = {};
     subgraphFlows.value = [];
     explorerFlows.value = [];
+    onchainFlows.value = [];
+    onchainFailed.value = false;
     loadFundFlows();
   },
   { immediate: true },
@@ -435,13 +472,18 @@ watch(settlementLookupInputs, () => loadSettlementTransactions(), {
 });
 
 /**
- * The two feeds overlap wherever both work, so a transaction seen by each has
- * to appear once. The subgraph is written second and wins, since it decoded the
- * call rather than inferring it from calldata.
+ * The feeds overlap wherever more than one works, so a transaction seen by each
+ * has to appear once. The subgraph beats the explorer, since it decoded the
+ * call rather than inferring it from calldata; the chain read beats both, since
+ * it alone knows how much moved and which Safe it moved for.
  */
 const mergedFlows = computed<VaultFlow[]>(() => {
   const byTransaction = new Map<string, VaultFlow>();
-  for (const flow of [...explorerFlows.value, ...subgraphFlows.value]) {
+  for (const flow of [
+    ...explorerFlows.value,
+    ...subgraphFlows.value,
+    ...onchainFlows.value,
+  ]) {
     if (!flow.txHash) continue;
     byTransaction.set(`${flow.txHash.toLowerCase()}:${flow.name}`, flow);
   }

@@ -24,6 +24,14 @@ export const ROLES_MOD_SETUP_TOPIC = ethers
   .id("RolesModSetup(address,address,address,address)")
   .toLowerCase();
 
+/**
+ * A vault is a BeaconProxy, whose constructor emits this: the vault's first
+ * log, and the only one of its kind (an upgrade is emitted by the beacon).
+ */
+export const BEACON_UPGRADED_TOPIC = ethers
+  .id("BeaconUpgraded(address)")
+  .toLowerCase();
+
 /** What to ask for per request; an RPC that caps lower says so and is met. */
 const PREFERRED_WINDOW = 100_000;
 /** Below this a whole history costs too many requests: try the next RPC. */
@@ -152,7 +160,7 @@ export const readLogsBackward = async (
     );
 };
 
-const rpcCall = async (rpcUrl: string, method: string, params: unknown[]) => {
+export const rpcCall = async (rpcUrl: string, method: string, params: unknown[]) => {
   let lastError: unknown;
   for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
     if (attempt) await sleep(RETRY_BACKOFF_MS * attempt);
@@ -202,6 +210,7 @@ const readFromRpc = async (
   rpcUrl: string,
   key: string,
   address: string,
+  setupTopic: string,
 ): Promise<any[]> => {
   const head = toNumber(await rpcCall(rpcUrl, "eth_blockNumber", []));
   if (!Number.isFinite(head) || head <= 0) {
@@ -222,7 +231,7 @@ const readFromRpc = async (
     {
       head,
       floor: cached ? cached.toBlock + 1 : undefined,
-      setupTopic: ROLES_MOD_SETUP_TOPIC,
+      setupTopic,
     },
   );
   const all = cached ? [...cached.logs, ...logs] : logs;
@@ -231,14 +240,17 @@ const readFromRpc = async (
 };
 
 /**
- * Every log the Roles modifier at `address` has emitted, oldest first, as the
- * RPC returns them. Tries each RPC in turn; one that caps the range below
- * MIN_WINDOW is skipped. Throws when none could read the whole history.
+ * Every log the contract at `address` has emitted, oldest first, as the RPC
+ * returns them. `setupTopic` is the event it emitted once, when it was set up,
+ * which is where the walk stops. Tries each RPC in turn; one that caps the
+ * range below MIN_WINDOW is skipped. Throws when none could read the whole
+ * history.
  */
-export const fetchRpcModifierLogs = (
+export const fetchRpcContractLogs = (
   chainId: ChainId,
   address: string,
   rpcUrls: string[],
+  setupTopic: string,
 ): Promise<any[]> => {
   const key = `${chainId}:${address.toLowerCase()}`;
   const pending = historyInFlight.get(key);
@@ -248,7 +260,7 @@ export const fetchRpcModifierLogs = (
     let lastError: unknown;
     for (const rpcUrl of rpcUrls) {
       try {
-        return await readFromRpc(rpcUrl, key, address);
+        return await readFromRpc(rpcUrl, key, address, setupTopic);
       } catch (error) {
         lastError = error;
       }
@@ -258,3 +270,11 @@ export const fetchRpcModifierLogs = (
   historyInFlight.set(key, request);
   return request;
 };
+
+/** The same for a Roles modifier, whose history starts at its RolesModSetup. */
+export const fetchRpcModifierLogs = (
+  chainId: ChainId,
+  address: string,
+  rpcUrls: string[],
+): Promise<any[]> =>
+  fetchRpcContractLogs(chainId, address, rpcUrls, ROLES_MOD_SETUP_TOPIC);
