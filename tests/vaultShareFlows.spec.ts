@@ -1,6 +1,7 @@
 import { ethers } from "ethers";
 import { describe, expect, it } from "vitest";
 import {
+  depositSharePrices,
   flowsFromTransaction,
   isShareMintOrBurn,
 } from "../services/onchain/vaultShareFlows";
@@ -37,6 +38,7 @@ describe("flowsFromTransaction", () => {
         id: `${TX}:deposit():${SAFE}`,
         name: "deposit()",
         amount: "1251026346",
+        shares: "1128085840",
         timestamp: 1797629336,
         from: SAFE,
         txHash: TX,
@@ -73,6 +75,19 @@ describe("flowsFromTransaction", () => {
         transfer(UBTC, ethers.ZeroAddress, SAFE, 5n),
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("depositSharePrices", () => {
+  it("prices a share at what a deposit paid for it, and skips redemptions", () => {
+    const prices = depositSharePrices([
+      ...read([
+        transfer(UBTC, SAFE, VAULT, 111n),
+        transfer(VAULT, ethers.ZeroAddress, SAFE, 100n),
+      ]),
+      ...read([transfer(VAULT, SAFE, ethers.ZeroAddress, 50n)]),
+    ]);
+    expect(prices).toEqual([{ timestamp: 1797629336000, sharePrice: 1.11 }]);
   });
 });
 

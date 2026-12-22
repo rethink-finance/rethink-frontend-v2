@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthlyReturns } from "../monthlyReturns";
+import { buildMonthlyReturns, missesOpeningPrices } from "../monthlyReturns";
 
 const at = (iso: string) => Date.parse(iso);
 const observation = (iso: string, sharePrice: number | null) => ({
@@ -218,5 +218,51 @@ describe("buildMonthlyReturns", () => {
     ]);
 
     expect(asMap(returns)).toEqual({ "2025-01": 10, "2025-02": 10 });
+  });
+});
+
+describe("buildMonthlyReturns with missing opening prices", () => {
+  // Smart Bitcoin 01 High: settlements stored at nought while the share count
+  // moved, daily prices only from the day the vault was listed.
+  const settlements = [
+    { timestamp: at("2026-11-30T14:41:00Z"), sharePrice: 0, totalNav: 0n, totalSupply: 25106136n },
+    { timestamp: at("2026-12-07T21:46:00Z"), sharePrice: 0, totalNav: 0n, totalSupply: 386199657n },
+  ];
+  const daily = [
+    observation("2026-12-16T23:51:10Z", 1.11565),
+    observation("2026-12-22T09:50:56Z", 1.10416),
+  ];
+  const deposits = [
+    observation("2026-12-08T09:04:15Z", 1.10951),
+    observation("2026-11-28T23:45:00Z", 1),
+    observation("2026-11-30T14:18:47Z", 1),
+    // After the first recorded price, so not needed.
+    observation("2026-12-18T21:28:56Z", 5),
+  ];
+
+  it("measures from what depositors paid until a price was recorded", () => {
+    expect(asMap(buildMonthlyReturns(settlements, daily, deposits))).toEqual({
+      "2026-11": 0,
+      "2026-12": 10.416,
+    });
+  });
+
+  it("knows when it needs them", () => {
+    expect(missesOpeningPrices(settlements, daily)).toBe(true);
+    expect(missesOpeningPrices([], daily)).toBe(false);
+    expect(
+      missesOpeningPrices([observation("2026-11-30T14:41:00Z", 1)], daily),
+    ).toBe(false);
+  });
+
+  it("ignores them for a vault that recorded its opening price", () => {
+    const priced = [
+      observation("2025-01-10T00:00:00Z", 100),
+      observation("2025-01-28T00:00:00Z", 110),
+    ];
+    const stray = [observation("2025-01-01T00:00:00Z", 1)];
+    expect(buildMonthlyReturns(priced, [], stray)).toEqual(
+      buildMonthlyReturns(priced),
+    );
   });
 });

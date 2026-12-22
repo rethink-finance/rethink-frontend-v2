@@ -6,6 +6,7 @@ import {
   rpcCall,
 } from "~/services/onchain/rpcLogHistory";
 import type { VaultFlow } from "~/services/vaultFlows";
+import type { SharePriceObservation } from "~/composables/monthlyReturns";
 
 /**
  * A vault's deposits and redemptions, read from its share token's own events.
@@ -107,6 +108,7 @@ export const flowsFromTransaction = (
       id,
       name,
       amount: amount.toString(),
+      ...(isDeposit ? { shares: value.toString() } : {}),
       timestamp,
       from: account,
       txHash,
@@ -114,6 +116,19 @@ export const flowsFromTransaction = (
   }
   return [...flows.values()];
 };
+
+/**
+ * What a share cost at each deposit: base token paid over shares minted, both
+ * raw, which is the scale the backend reports share prices on (NAV over
+ * supply, undivided by decimals).
+ */
+export const depositSharePrices = (flows: VaultFlow[]): SharePriceObservation[] =>
+  flows
+    .filter((flow) => Number(flow.amount) > 0 && Number(flow.shares) > 0)
+    .map((flow) => ({
+      timestamp: flow.timestamp * 1000,
+      sharePrice: Number(flow.amount) / Number(flow.shares),
+    }));
 
 /** Tries each RPC in turn, since one of them refuses block lookups. */
 const callAnyRpc = async (rpcUrls: string[], method: string, params: unknown[]) => {
@@ -129,12 +144,12 @@ const callAnyRpc = async (rpcUrls: string[], method: string, params: unknown[]) 
   throw lastError ?? new Error(`No RPC answered ${method}`);
 };
 
-/**
- * Every deposit into and redemption from a vault, oldest first. Throws when
- * the chain could not be read in full, so a failed read is never mistaken for
- * a vault without history.
- */
-export const fetchOnchainVaultFlows = async (
+// A mined transaction does not change, so each is read once per session.
+const transactionFlows = new Map<string, VaultFlow[]>();
+// The history table and the monthly returns ask at the same moment.
+const flowsInFlight = new Map<string, Promise<VaultFlow[]>>();
+
+const readVaultFlows = async (
   chainId: ChainId,
   vaultAddress: string,
   rpcUrls: string[],
@@ -155,6 +170,9 @@ export const fetchOnchainVaultFlows = async (
   for (let i = 0; i < transactions.length; i += RECEIPT_CONCURRENCY) {
     const batch = await Promise.all(
       transactions.slice(i, i + RECEIPT_CONCURRENCY).map(async (log) => {
+        const key = `${chainId}:${vaultAddress.toLowerCase()}:${log.transactionHash}`;
+        const known = transactionFlows.get(key);
+        if (known) return known;
         const receipt = await callAnyRpc(rpcUrls, "eth_getTransactionReceipt", [
           log.transactionHash,
         ]);
@@ -163,15 +181,38 @@ export const fetchOnchainVaultFlows = async (
           log.blockTimestamp ??
           (await callAnyRpc(rpcUrls, "eth_getBlockByNumber", [log.blockNumber, false]))
             .timestamp;
-        return flowsFromTransaction(
+        const read = flowsFromTransaction(
           vaultAddress,
           log.transactionHash,
           Number(timestamp),
           receipt.logs ?? [],
         );
+        transactionFlows.set(key, read);
+        return read;
       }),
     );
     flows.push(...batch.flat());
   }
   return flows;
+};
+
+/**
+ * Every deposit into and redemption from a vault, oldest first. Throws when
+ * the chain could not be read in full, so a failed read is never mistaken for
+ * a vault without history.
+ */
+export const fetchOnchainVaultFlows = (
+  chainId: ChainId,
+  vaultAddress: string,
+  rpcUrls: string[],
+): Promise<VaultFlow[]> => {
+  const key = `${chainId}:${vaultAddress.toLowerCase()}`;
+  const pending = flowsInFlight.get(key);
+  if (pending) return pending;
+
+  const request = readVaultFlows(chainId, vaultAddress, rpcUrls).finally(() =>
+    flowsInFlight.delete(key),
+  );
+  flowsInFlight.set(key, request);
+  return request;
 };

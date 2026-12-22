@@ -90,6 +90,8 @@ export interface VaultFlow {
   name: string;
   /** Raw token amount, or null for operations that carry none. */
   amount: string | null;
+  /** Raw shares a deposit minted, where the source knows them. */
+  shares?: string;
   /** For revokeDepositWithrawal: true = deposit request, false = redemption. */
   flag?: boolean | null;
   /** Unix seconds. */

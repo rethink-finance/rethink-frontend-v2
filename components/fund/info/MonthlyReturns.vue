@@ -7,7 +7,7 @@
     </div>
 
     <div
-      v-if="isLoading && !rows.length && !hasFeeds"
+      v-if="isReadingDeposits || (isLoading && !rows.length && !hasFeeds)"
       class="monthly__placeholder"
     >
       <v-progress-circular size="16" width="2" indeterminate />
@@ -61,10 +61,19 @@
 import type IFund from "~/types/fund";
 import { useActionStateStore } from "~/store/actionState.store";
 import { ActionState } from "~/types/enums/action_state";
+import type { ChainId } from "~/types/enums/chain_id";
+import { useWeb3Store } from "~/store/web3/web3.store";
+import {
+  depositSharePrices,
+  fetchOnchainVaultFlows,
+  readsFlowsOnchain,
+} from "~/services/onchain/vaultShareFlows";
 import {
   buildMonthlyReturns,
+  missesOpeningPrices,
   type MonthlyReturn,
   type MonthlyReturnBasis,
+  type SharePriceObservation,
 } from "~/composables/monthlyReturns";
 import { formatDate, formatNumberShort } from "~/composables/formatters";
 
@@ -132,15 +141,64 @@ const hasFeeds = computed(
     props.fund?.backendDailyNavSnapshots !== undefined,
 );
 
-const monthlyReturns = computed<MonthlyReturn[]>(() =>
-  buildMonthlyReturns(navUpdates.value, dailySnapshots.value),
+/**
+ * What depositors paid per share, read only for a vault whose own records miss
+ * its opening prices. Undefined until read, null when the read failed; no
+ * figure is shown for either, since one without them can have the wrong sign.
+ */
+const web3Store = useWeb3Store();
+const depositPrices = ref<SharePriceObservation[] | null>();
+const depositPricesVault = computed(() =>
+  props.fund?.address &&
+  readsFlowsOnchain(props.fund.chainId as ChainId) &&
+  missesOpeningPrices(navUpdates.value, dailySnapshots.value)
+    ? props.fund.address
+    : undefined,
+);
+watch(
+  depositPricesVault,
+  async (address) => {
+    depositPrices.value = undefined;
+    if (!address) return;
+    const chainId = props.fund.chainId as ChainId;
+    let prices: SharePriceObservation[] | null = null;
+    try {
+      prices = depositSharePrices(
+        await fetchOnchainVaultFlows(
+          chainId,
+          address,
+          web3Store.networkRpcUrls(chainId),
+        ),
+      );
+    } catch (error) {
+      console.warn("Could not read what depositors paid per share", error);
+    }
+    if (depositPricesVault.value === address) depositPrices.value = prices;
+  },
+  { immediate: true },
+);
+const isReadingDeposits = computed(
+  () => Boolean(depositPricesVault.value) && depositPrices.value === undefined,
 );
 
-const emptyReason = computed(() =>
-  navUpdates.value.length
-    ? "Not enough share price history to measure a month yet."
-    : "This vault has not recorded a settlement, so it has no share price history.",
+const monthlyReturns = computed<MonthlyReturn[]>(() =>
+  depositPricesVault.value && !depositPrices.value
+    ? []
+    : buildMonthlyReturns(
+      navUpdates.value,
+      dailySnapshots.value,
+      depositPrices.value ?? [],
+    ),
 );
+
+const emptyReason = computed(() => {
+  if (depositPricesVault.value && depositPrices.value === null) {
+    return "Could not load this vault's early share prices. Reload to try again.";
+  }
+  return navUpdates.value.length
+    ? "Not enough share price history to measure a month yet."
+    : "This vault has not recorded a settlement, so it has no share price history.";
+});
 
 interface Cell {
   label: string;

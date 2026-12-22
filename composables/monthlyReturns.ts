@@ -205,6 +205,28 @@ export const collectSeries = (
 };
 
 /**
+ * Whether the vault settled before anyone recorded what a share was worth.
+ *
+ * Smart Bitcoin 01 High is why this exists: all its settlements are stored with
+ * a price of nought and its daily prices start weeks after launch, so its first
+ * month was measured from mid-month and showed -1% in a month it made 10%.
+ * What depositors paid per share fills that gap — see buildMonthlyReturns.
+ *
+ * Not for a vault priced from its NAV, which has no share price to fill in.
+ */
+export const missesOpeningPrices = (
+  navUpdates: SharePriceObservation[],
+  dailySnapshots: SharePriceObservation[],
+): boolean => {
+  const [first] = [...navUpdates].sort(byTimestamp);
+  return (
+    first !== undefined &&
+    bySharePrice(first) === undefined &&
+    !shouldPriceFromNav([...navUpdates, ...dailySnapshots])
+  );
+};
+
+/**
  * One figure per calendar month that holds at least one observation.
  *
  * Each month is measured from the last price of the previous month that had
@@ -216,12 +238,30 @@ export const collectSeries = (
  *
  * The first month is measured from its own first observation, that being the
  * earliest price there is to measure from.
+ *
+ * `depositPrices` is what depositors paid per share. It is only read where the
+ * opening prices are missing, and only up to the first recorded one. Deposits
+ * made before the first settlement count: unlike a daily reading from then,
+ * they are prices someone transacted at.
  */
 export const buildMonthlyReturns = (
   navUpdates: SharePriceObservation[],
   dailySnapshots: SharePriceObservation[] = [],
+  depositPrices: SharePriceObservation[] = [],
 ): MonthlyReturn[] => {
-  const { points, basis } = collectSeries(navUpdates, dailySnapshots);
+  let { points, basis } = collectSeries(navUpdates, dailySnapshots);
+  if (depositPrices.length && missesOpeningPrices(navUpdates, dailySnapshots)) {
+    const recorded = collectPoints(navUpdates, dailySnapshots, bySharePrice);
+    const firstRecorded = recorded[0]?.timestamp ?? Infinity;
+    const opening = depositPrices.flatMap((deposit) => {
+      const price = bySharePrice(deposit);
+      return price !== undefined && deposit.timestamp < firstRecorded
+        ? [{ timestamp: deposit.timestamp, price }]
+        : [];
+    });
+    points = [...opening.sort(byTimestamp), ...recorded];
+    basis = "sharePrice";
+  }
   if (points.length < 2) return [];
 
   const firstOfMonth = new Map<string, Point>();
